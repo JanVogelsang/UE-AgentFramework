@@ -1,0 +1,5 @@
+#!/bin/sh
+SYNC_SCRIPT="$(git rev-parse --show-toplevel 2>/dev/null)/.agents/plugins/UnrealEngine/src/sync_mcp_config.ps1"
+if [ -f "$SYNC_SCRIPT" ]; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$SYNC_SCRIPT" >/dev/null 2>&1 || true
+fi

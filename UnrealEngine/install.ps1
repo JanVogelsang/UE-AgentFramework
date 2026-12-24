@@ -614,6 +614,25 @@ if (Test-Path $SourceGithooksDir) {
         }
     }
 
+    # 2b. Safely install or merge post-merge hook for local mcp_config.json sync
+    $SourcePostMergeHook = Join-Path $SourceGithooksDir "post-merge"
+    $TargetPostMergeHook = Join-Path $TargetGithooksDir "post-merge"
+    $PostMergeSnippet = "`nSYNC_SCRIPT=`"`$(git rev-parse --show-toplevel 2>/dev/null)/.agents/plugins/UnrealEngine/src/sync_mcp_config.ps1`"`nif [ -f `"`$SYNC_SCRIPT`" ]; then`n  powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$SYNC_SCRIPT`" >/dev/null 2>&1 || true`nfi`n"
+    if (Test-Path $SourcePostMergeHook) {
+        if (-not (Test-Path $TargetPostMergeHook)) {
+            Copy-Item -Path $SourcePostMergeHook -Destination $TargetPostMergeHook -Force
+            Write-Host "Created post-merge hook wrapper."
+        } else {
+            $ExistingPostMerge = Get-Content -Path $TargetPostMergeHook -Raw
+            if ($ExistingPostMerge -notmatch "sync_mcp_config\.ps1") {
+                Add-Content -Path $TargetPostMergeHook -Value $PostMergeSnippet -NoNewline
+                Write-Host "Appended AgentFramework MCP config sync to existing post-merge hook."
+            } else {
+                Write-Host "Existing post-merge hook already contains AgentFramework MCP config sync."
+            }
+        }
+    }
+
     # 3. Verify if target project is a Git repository
     if (Test-Path "$TargetProjectDir\.git") {
         Push-Location $TargetProjectDir
