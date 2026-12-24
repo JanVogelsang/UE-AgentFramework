@@ -56,3 +56,16 @@ See `Documentation/INSTALL_AND_VERIFY.md` for the full install, verification, an
 2. **Dynamic Home Directory Resolution:**
    Avoid using hardcoded user home directories (e.g. `C:\Users\<username>`) in scripts, configurations, or paths.
    *   **Rule:** Always resolve the user profile path dynamically (`$env:USERPROFILE` in PowerShell, `os.path.expanduser('~')` in Python, `FPaths::ProjectDir()` in C++).
+
+## Wrap-up
+Read by the `/wrap-up` skill, which owns the procedure; this section is only the project's targets.
+- **Plan record:** `none` (no central backlog file; ad-hoc task prompts and git history track work).
+- **Findings records:** `Documentation/AGENT_ERROR_DIAGNOSTICS_AND_FIXES.md` (diagnostics & remediation log), `Tests/BENCHMARK_BASELINE.md` (benchmark baselines), `Documentation/INSTALL_AND_VERIFY.md` (install & verify procedures).
+- **Rules file:** `AGENTS.md` (`CLAUDE.md` imports `@AGENTS.md`) and `UnrealEngine/AGENTS.md` (UE 5.9 agent guidelines).
+- **Deck figures / output:** none (no `decks/` directory configured; confirm output path before building a deck).
+- **Close-blockers before reporting READY:**
+  1. Uncommitted or unpushed work on `main` (or a feature branch / worktree left unmerged or unremoved).
+  2. Live Unreal Editor, PIE session, hung UBT/UAT build, or background task started by this session.
+  3. Compiled plugin DLLs copied while Unreal Editor held file locks (Editor must be closed during copy).
+  4. New C++ files/headers added without regenerating `compile_commands.json` when verifying in a target project.
+  5. Automated tests not verified after code changes (`Tests/run_tests.ps1` / `Tests/run_all_tests.ps1` — note `run_tests.ps1` does not forward pytest's exit code, so check test summary output directly).
