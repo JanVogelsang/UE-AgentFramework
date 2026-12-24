@@ -13,7 +13,7 @@ def test_uplugin_targets_ue59_and_enables_native_toolsets():
     data = json.loads(uplugin_path.read_text(encoding="utf-8"))
     assert data.get("EngineVersion") == "5.9.0"
     assert data.get("VersionName") == "2.0.0"
-    assert "6 native ToolsetRegistry toolsets" in data.get("Description", "")
+    assert "7 native ToolsetRegistry toolsets" in data.get("Description", "")
 
     plugins = {p["Name"]: p for p in data.get("Plugins", [])}
     required_plugins = ["ModelContextProtocol", "ToolsetRegistry"]
@@ -56,8 +56,8 @@ def test_uplugin_targets_ue59_and_enables_native_toolsets():
         assert plugin_name not in plugins, f"Non-existent plugin '{plugin_name}' should not be in .uplugin"
 
 
-def test_six_ue59_toolset_headers_and_sources_exist():
-    """Verify all 6 UE 5.9 UToolsetDefinition headers/sources/tools exist and legacy UE 5.8 files are removed."""
+def test_seven_ue59_toolset_headers_and_sources_exist():
+    """Verify all 7 UE 5.9 UToolsetDefinition headers/sources/tools exist and legacy UE 5.8 files are removed."""
     public_dir = PROJECT_ROOT / "AgentFramework" / "Source" / "AgentFrameworkActions" / "Public" / "Toolsets"
     private_dir = PROJECT_ROOT / "AgentFramework" / "Source" / "AgentFrameworkActions" / "Private" / "Toolsets"
 
@@ -94,6 +94,10 @@ def test_six_ue59_toolset_headers_and_sources_exist():
         "AgentFrameworkPIEToolset": (
             "UAgentFrameworkPIERuntimeToolset",
             ["CallPIEActorFunction"],
+        ),
+        "AgentFrameworkVideoCaptureToolset": (
+            "UAgentFrameworkVideoCaptureToolset",
+            ["StartVideoCapture", "StopVideoCapture", "GetVideoCaptureStatus", "CaptureViewportClip"],
         ),
     }
 

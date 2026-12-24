@@ -7,7 +7,7 @@ description: REQUIRED ENTRY POINT for ALL Unreal Engine tasks. Must trigger for 
 ## 1. Dual-MCP Architecture & Tool Routing
 
 - **`unrealengine` (Proxies UE 5.9 `/mcp` at `http://127.0.0.1:8000/mcp` via `UnrealEngine/bridge/main.py`)**:
-  - Uses UE 5.9's lazy toolset discovery (`bEnableToolSearch = true`) via four MCP meta-tools: `list_toolsets`, `describe_toolsets`, `describe_tools`, and `call_tool(toolset_name, tool_name, arguments)`.
+  - Uses UE 5.9's lazy toolset discovery (`bEnableToolSearch = true`) via four MCP meta-tools: `list_toolsets`, `describe_toolsets`, `describe_tools`, and `call_tool(toolset_name, tool_name, arguments)`, plus four bridge-owned viewport video capture tools: `record_viewport_video`, `start_viewport_video`, `stop_viewport_video`, and `extract_video_contact_sheet` (backed by `AgentFrameworkActions.AgentFrameworkVideoCaptureToolset` with `UnrealCanvasBridge` `StartViewportStream` + `MediaJobStart` fallback).
   - Pass exact module-qualified toolset names returned by `list_toolsets` (e.g., `BlueprintToolsets.BlueprintDslToolset`, `BlueprintToolsets.BlueprintToolset`, `UMGEditor.WidgetBlueprintEditorSubsystem`, `EditorToolset.LevelToolset`, `EditorToolset.ActorToolset`, `EditorToolset.ObjectToolset`, `EditorToolset.AssetToolset`, `AgentFrameworkActions.AgentFrameworkCppToolset`).
   - *Constraint*: ALWAYS use Unreal package paths (`/Game/...`). NEVER use Windows paths or shell commands (`rm`, `mv`) for `.uasset` files.
   - *Widget & Object Parameters*: When editing UMG widget properties or layout slots via `EditorToolset.ObjectToolset.SetProperties`, inspect schemas first with `describe_tools` / `EditorToolset.ObjectToolset.GetPropertySchema` rather than guessing field structures.
@@ -98,4 +98,4 @@ Read the corresponding file with your harness's native file-reading tool when pe
 - [create-actor](../create-actor/SKILL.md): Spawning level actors and creating Blueprint or C++ Actor classes.
 - [create-interface](../create-interface/SKILL.md): Creating C++ and Blueprint interfaces (`UINTERFACE`, `AddInterface`).
 - [unreal-testing-sops](../unreal-testing-sops/SKILL.md): Running `AutomationTestToolset` and interactive PIE verification loops.
-- [pie-verifier](../pie-verifier/SKILL.md): Play-In-Editor UI inspection (`SlateInspectorToolset`, `UMGDebuggerSubsystem`), input injection, and `CallPIEActorFunction`.
+- [pie-verifier](../pie-verifier/SKILL.md): Play-In-Editor UI inspection (`SlateInspectorToolset`, `UMGDebuggerSubsystem`), input injection, `CallPIEActorFunction`, and video verification / episodic self-play capture.

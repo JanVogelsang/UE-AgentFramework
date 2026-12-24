@@ -6,13 +6,14 @@
 
 ## Architecture: Native UE 5.9 MCP + Clang AST Bridge
 1. **In-Editor UE 5.9 Toolsets (`AgentFramework/`)**:
-   - Registers 6 native `UToolsetDefinition` classes (`AgentFrameworkActions.<ClassNameWithoutU>`) with UE 5.9's `UToolsetRegistry`, exposed automatically via UE 5.9's built-in `ModelContextProtocol` Streamable HTTP server (`http://127.0.0.1:8000/mcp`, discovered/invoked via `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool` when `bEnableToolSearch = true`):
+   - Registers 7 native `UToolsetDefinition` classes (`AgentFrameworkActions.<ClassNameWithoutU>`) with UE 5.9's `UToolsetRegistry`, exposed automatically via UE 5.9's built-in `ModelContextProtocol` Streamable HTTP server (`http://127.0.0.1:8000/mcp`, discovered/invoked via `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool` when `bEnableToolSearch = true`):
      - `UAgentFrameworkCppToolset` (`CreateCppClass`, `ScaffoldCppClass`, `RegenerateProjectFiles` [async], `GetCppReflectionInfo`)
      - `UAgentFrameworkBuildToolset` (`BuildLighting`, `PackageProject` [async])
      - `UAgentFrameworkEnhancedInputAuthoringToolset` (`CreateInputAction`, `CreateInputMappingContext`, `AddInputMapping`, `ConfigureInputMappingModifiersTriggers`)
      - `UAgentFrameworkAnimationAuthoringToolset` (`CreateAnimBlueprint`, `CreateAnimMontage`, `ConfigureAnimMontage`, `CreateBlendSpace`, `GetSkeletonAnimationInfo`, `CreateIKRig`, `CreateIKRetargeter`, `ConfigureMotionMatchingDatabase`)
      - `UAgentFrameworkGASAuthoringToolset` (`CreateAttributeSetClass`, `CreateGameplayEffectBlueprint`)
      - `UAgentFrameworkPIERuntimeToolset` (`CallPIEActorFunction`)
+     - `UAgentFrameworkVideoCaptureToolset` (`StartVideoCapture`, `StopVideoCapture`, `GetVideoCaptureStatus`, `CaptureViewportClip` [async])
    - All other editor domains (Blueprints & Blueprint DSL, UMG/MVVM/CommonUI/WidgetAnimation/WidgetStaticAnalysis/UMGDebugger, Niagara, MetaSound, PCG, Materials & TextureGraph, Level & Actors/Components, DataTables/DataAssets/Structs/Enums, Static/Skeletal Meshes & Physics & GeometryTools, Sequencer/ControlRig/SequencerAnimMixer, BehaviorTree/EQS/StateTree/NavMesh, GAS Tags/Abilities/Cues/Inspector, PIE Start/Stop, Runtime Slate Inspection & Input Injection, Console/Logs/Profilers/RewindDebugger, Live Coding, FileSystem, ConfigSettings, Plugins/GameFeatures, KnowledgeBase, Fab, SceneCapture, and Automation Tests) are handled **100% by UE 5.9's built-in Toolsets**.
 2. **Dual-MCP External Bridge & Clang AST Server (`UnrealEngine/`)**:
    - `UnrealEngine/bridge/main.py`: Stdio MCP proxy (`unrealengine` server entry in `UnrealEngine/install.ps1`) that forwards tool discovery and calls directly to UE 5.9's in-editor Streamable HTTP server (`http://127.0.0.1:8000/mcp`).

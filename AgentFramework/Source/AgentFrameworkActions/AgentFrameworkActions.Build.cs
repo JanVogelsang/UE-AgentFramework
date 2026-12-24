@@ -31,6 +31,8 @@ public class AgentFrameworkActions : ModuleRules
 			"Json",
 			"JsonUtilities",
 			"EnhancedInput",
+			"ImageWrapper",
+			"ImageCore",
 		});
 	}
 }

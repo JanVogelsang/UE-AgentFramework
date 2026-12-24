@@ -46,3 +46,15 @@ Use `AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction`
 
 - **Runtime Logs (`ConsoleToolset.LogsToolset`):** Call `GetLogEntries` (`LogCategory`, `Pattern`, `MaxEntries`, `LogFilePath`, `MaxCharsPerEntry`) or `GetLogCategories` to confirm no script errors or failed assertions occurred (`LogBlueprintUserMessages`, `LogTemp`, `LogAbilitySystem`, etc.).
 - **Visual Capture (`SceneCaptureToolset.SceneCaptureToolset` & `EditorToolset.EditorAppToolset`):** Call `SceneCaptureToolset.SceneCaptureToolset.CaptureGameViewport` (`World`, `MaxResolution`), `SceneCaptureToolset.SceneCaptureToolset.CaptureActiveEditorView`, or `EditorToolset.EditorAppToolset.CaptureEditorImage` when visual confirmation is helpful.
+
+## 6. Video Verification & Episodic Self-Play Loop
+
+For temporal behaviors (animation blends, Niagara/VFX lifetime, physics/ECS motion, UI transitions, audio-visual sync, or self-play critique):
+1. `EditorToolset.EditorAppToolset.StartPIE`
+2. `start_viewport_video(target="pie", fps=10, max_width=640, include_ui=True, include_audio=False)` (or set `include_audio=True` when checking SFX/audio sync)
+3. Drive the gameplay sequence via `InputToolset.InputToolset.ApplyInput`, `SlateInspectorToolset.SlateInspectorToolset.Click`, and/or `AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction`
+4. `stop_viewport_video(format="auto")` — returns a `resource_link` (`video/mp4`) on video-capable profiles (`antigravity`, `gemini`), an inline JPEG `contact_sheet.jpg` on image-only profiles (`claude`), or text metadata on text-only profiles (`default`, `deepseek-v4`, `kimi-k2`). Pass `format` explicitly (e.g. `"contact_sheet"`, `"keyframes"`, `"mp4_and_contact_sheet"`) when overriding profile defaults.
+5. Inspect `clip.mp4` via `read_file` (video-capable models) or the returned `contact_sheet.jpg` (image-only models); use `extract_video_contact_sheet` to inspect any existing `.mp4`.
+6. `EditorToolset.EditorAppToolset.StopPIE`
+
+For quick passive captures without intervening inputs, use one-shot `record_viewport_video(duration_seconds=5, fps=10, max_width=640, target="auto", include_ui=True)`.

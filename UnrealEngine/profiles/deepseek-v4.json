@@ -1,5 +1,7 @@
 {
   "image_support": false,
+  "video_support": false,
+  "video_fallback": "metadata_only",
   "disabled_tools": [],
   "tool_overrides": {}
 }

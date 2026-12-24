@@ -14,7 +14,14 @@ When verifying `IMPLEMENT_SIMPLE_AUTOMATION_TEST` or Functional Tests:
 2. Call `AutomationTestToolset.AutomationTestToolset.RunTests` (`TestNames`) or `RunTestsByFilter` (`FilterExpression`), poll with `GetTestStatus` if needed, and retrieve structured pass/fail diagnostics via `GetTestResults`.
 3. If running headless from the command line, always semicolon-chain `; Quit` to `-ExecCmds="Automation RunTests <Filter>; Quit"` so the Editor process exits cleanly after tests complete.
 
-## 2. Interactive PIE Verification Loop
+## 2. Visual & Temporal Verification Ladder (3 Tiers)
+
+Choose the lightest tier that proves the behavior under test:
+- **Tier 1 (Default):** Logs & structured runtime state (`ConsoleToolset.LogsToolset.GetLogEntries`, `SlateInspectorToolset.SlateInspectorToolset.Snapshot`, `AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction`).
+- **Tier 2 (Static visuals):** Single screenshot (`SceneCaptureToolset.SceneCaptureToolset.CaptureGameViewport`, `SceneCaptureToolset.SceneCaptureToolset.CaptureActiveEditorView`, `SlateInspectorToolset.SlateInspectorToolset.Screenshot`).
+- **Tier 3 (Temporal behavior):** Short video clip (`record_viewport_video` or `start_viewport_video` / `stop_viewport_video`) for animation blends, Niagara/VFX lifetime, physics/ECS motion, UI transitions, audio-visual sync, or episodic/post-playtest self-play critique. Default to 5–10 s, 640p, 10 FPS; inspect `.mp4` via `read_file` on video-capable models (Gemini) or `contact_sheet.jpg` on image-only models.
+
+## 3. Interactive PIE Verification Loop
 
 When verifying gameplay actors, abilities, inputs, or UI in a live level:
 1. **Launch PIE:**
@@ -30,6 +37,6 @@ When verifying gameplay actors, abilities, inputs, or UI in a live level:
 4. **Assert Post-Conditions, Visuals & Logs:**
    - Re-verify runtime actor state via `AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction`.
    - Check `ConsoleToolset.LogsToolset.GetLogEntries` (`LogCategory`, `Pattern`, `MaxEntries`) for any `Error` or `Warning` entries emitted during the PIE session.
-   - Optionally capture viewport visuals with `SceneCaptureToolset.SceneCaptureToolset.CaptureGameViewport` or `SlateInspectorToolset.SlateInspectorToolset.Screenshot`.
+   - Use Tier 2 screenshots (`CaptureGameViewport`, `SlateInspectorToolset.Screenshot`) for static layout/material checks, or Tier 3 video capture (`record_viewport_video` / `start_viewport_video` + `stop_viewport_video`) for motion, VFX, animation, UI transitions, and optional audio-visual sync.
 5. **Teardown:**
    - Always call `EditorToolset.EditorAppToolset.StopPIE` when finished.

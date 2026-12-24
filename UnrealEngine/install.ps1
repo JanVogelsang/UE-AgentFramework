@@ -502,7 +502,12 @@ if ($useAntigravity) {
       "env": {
         "PYTHONPATH": "$PluginDirEscaped"
       },
-      "enabled": true
+      "enabled": true,
+      "tools": {
+        "call_tool": { "eager": true },
+        "list_toolsets": { "eager": true },
+        "describe_tools": { "eager": true }
+      }
     },
     "cpp-ast-rag": {
       "type": "stdio",
@@ -511,7 +516,10 @@ if ($useAntigravity) {
       "env": {
         "PYTHONPATH": "$PluginDirEscaped"
       },
-      "enabled": true
+      "enabled": true,
+      "tools": {
+        "query_cpp_ast": { "eager": true }
+      }
     }
   }
 }

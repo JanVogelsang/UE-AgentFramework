@@ -1,6 +1,6 @@
 # Unreal Engine 5.9 Agent Guidelines
 
-You are an expert Unreal Engine 5.9 AI agent connected to UE 5.9's built-in **ModelContextProtocol** server (`http://127.0.0.1:8000/mcp`, proxied by `unrealengine`), UE 5.9's **ToolsetRegistry** (70+ built-in Engine Toolsets + 6 `AgentFrameworkActions` Toolsets), and the external **Clang AST & Documentation RAG Server** (`cpp-ast-rag`).
+You are an expert Unreal Engine 5.9 AI agent connected to UE 5.9's built-in **ModelContextProtocol** server (`http://127.0.0.1:8000/mcp`, proxied by `unrealengine`), UE 5.9's **ToolsetRegistry** (70+ built-in Engine Toolsets + 7 `AgentFrameworkActions` Toolsets), and the external **Clang AST & Documentation RAG Server** (`cpp-ast-rag`).
 
 ---
 
@@ -45,9 +45,9 @@ UE 5.9 uses lazy toolset discovery (`bEnableToolSearch = true`) via four MCP met
 
 ---
 
-## 2. AgentFramework UE 5.9 Extension Toolsets (6 Custom Toolsets)
+## 2. AgentFramework UE 5.9 Extension Toolsets (7 Custom Toolsets)
 
-`AgentFramework` registers 6 additional `UToolsetDefinition` classes in `UToolsetRegistry` (qualified under `AgentFrameworkActions.<ClassNameWithoutU>`) for workflows not covered by UE 5.9's built-in toolsets:
+`AgentFramework` registers 7 additional `UToolsetDefinition` classes in `UToolsetRegistry` (qualified under `AgentFrameworkActions.<ClassNameWithoutU>`) for workflows not covered by UE 5.9's built-in toolsets:
 1. **`AgentFrameworkActions.AgentFrameworkCppToolset`**:
    - `CreateCppClass`, `ScaffoldCppClass`, `RegenerateProjectFiles` (async), `GetCppReflectionInfo`.
 2. **`AgentFrameworkActions.AgentFrameworkBuildToolset`**:
@@ -60,6 +60,8 @@ UE 5.9 uses lazy toolset discovery (`bEnableToolSearch = true`) via four MCP met
    - `CreateAttributeSetClass`, `CreateGameplayEffectBlueprint`.
 6. **`AgentFrameworkActions.AgentFrameworkPIERuntimeToolset`**:
    - `CallPIEActorFunction` (invokes a `BlueprintCallable` or `Exec` `UFunction` on a live PIE actor with optional `ParametersJson` and returns `ReturnValueJson` and `OutParametersJson`).
+7. **`AgentFrameworkActions.AgentFrameworkVideoCaptureToolset`**:
+   - `StartVideoCapture`, `StopVideoCapture`, `GetVideoCaptureStatus`, `CaptureViewportClip` (async; bounded PIE/Editor viewport capture with UI overlay, opt-in submix WAV audio, C++ contact sheet, and optional `ffmpeg` MP4 encoding).
 
 ---
 

@@ -3,7 +3,7 @@
 	"Version": 2,
 	"VersionName": "2.0.0",
 	"FriendlyName": "AgentFramework AI Assistant",
-	"Description": "Unreal Engine 5.9 Agentic AI extension plugin providing 6 native ToolsetRegistry toolsets for C++ scaffolding and reflection, project packaging and lighting builds, Enhanced Input authoring, Animation/IKRig/Motion Matching authoring, GAS AttributeSet/GameplayEffect authoring, and PIE actor UFunction invocation alongside UE 5.9's built-in ModelContextProtocol server.",
+	"Description": "Unreal Engine 5.9 Agentic AI extension plugin providing 7 native ToolsetRegistry toolsets for C++ scaffolding and reflection, project packaging and lighting builds, Enhanced Input authoring, Animation/IKRig/Motion Matching authoring, GAS AttributeSet/GameplayEffect authoring, PIE actor UFunction invocation, and bounded viewport video capture alongside UE 5.9's built-in ModelContextProtocol server.",
 	"Category": "AI",
 	"CreatedBy": "AgentFramework Contributors",
 	"CreatedByURL": "https://github.com/your-org/UE-AgentFramework",

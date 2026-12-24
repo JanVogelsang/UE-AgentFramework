@@ -17,6 +17,7 @@
 #include "Toolsets/AgentFrameworkEnhancedInputToolset.h"
 #include "Toolsets/AgentFrameworkGASToolset.h"
 #include "Toolsets/AgentFrameworkPIEToolset.h"
+#include "Toolsets/AgentFrameworkVideoCaptureToolset.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
@@ -35,7 +36,8 @@ bool FAgentFrameworkUE59ToolsetRegistrationTest::RunTest(const FString& Paramete
 		UAgentFrameworkEnhancedInputAuthoringToolset::StaticClass(),
 		UAgentFrameworkAnimationAuthoringToolset::StaticClass(),
 		UAgentFrameworkGASAuthoringToolset::StaticClass(),
-		UAgentFrameworkPIERuntimeToolset::StaticClass()
+		UAgentFrameworkPIERuntimeToolset::StaticClass(),
+		UAgentFrameworkVideoCaptureToolset::StaticClass()
 	};
 
 	for (UClass* Cls : ExpectedClasses)
@@ -112,7 +114,11 @@ bool FAgentFrameworkUE59ToolsetRegistrationTest::RunTest(const FString& Paramete
 		TEXT("AgentFrameworkActions.AgentFrameworkAnimationAuthoringToolset.ConfigureMotionMatchingDatabase"),
 		TEXT("AgentFrameworkActions.AgentFrameworkGASAuthoringToolset.CreateAttributeSetClass"),
 		TEXT("AgentFrameworkActions.AgentFrameworkGASAuthoringToolset.CreateGameplayEffectBlueprint"),
-		TEXT("AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction")
+		TEXT("AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction"),
+		TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.StartVideoCapture"),
+		TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.StopVideoCapture"),
+		TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.GetVideoCaptureStatus"),
+		TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.CaptureViewportClip")
 	};
 
 	for (const FString& ExpectedTool : ExpectedToolNames)
@@ -261,6 +267,18 @@ bool FAgentFrameworkToolExecutionAndErrorsTest::RunTest(const FString& Parameter
 		}
 	}
 
+	// Positive test: GetVideoCaptureStatus when idle reports bIsCapturing=false
+	{
+		const TValueOrError<FString, FString> Res = RunSync(
+			TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.GetVideoCaptureStatus"),
+			TEXT("{}"));
+		TestFalse(TEXT("GetVideoCaptureStatus should succeed when idle"), Res.HasError());
+		if (!Res.HasError())
+		{
+			TestTrue(TEXT("GetVideoCaptureStatus should report bIsCapturing=false"), Res.GetValue().Contains(TEXT("\"bIsCapturing\":false")) || Res.GetValue().Contains(TEXT("\"bIsCapturing\": false")));
+		}
+	}
+
 	// Error path tests (every one should reject cleanly with an error instead of returning fake success JSON)
 	const TArray<TPair<FString, FString>> ExpectedErrorCalls = {
 		{
@@ -298,6 +316,18 @@ bool FAgentFrameworkToolExecutionAndErrorsTest::RunTest(const FString& Parameter
 		{
 			TEXT("AgentFrameworkActions.AgentFrameworkPIERuntimeToolset.CallPIEActorFunction"),
 			TEXT("{\"ActorIdentifier\":\"PlayerPawn\",\"FunctionName\":\"K2_GetActorLocation\"}")
+		},
+		{
+			TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.StopVideoCapture"),
+			TEXT("{}")
+		},
+		{
+			TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.StartVideoCapture"),
+			TEXT("{\"OutputName\":\"../bad_slug\"}")
+		},
+		{
+			TEXT("AgentFrameworkActions.AgentFrameworkVideoCaptureToolset.StartVideoCapture"),
+			TEXT("{\"CaptureTarget\":\"InvalidTarget\"}")
 		}
 	};
 

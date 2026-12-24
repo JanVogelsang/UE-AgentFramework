@@ -9,6 +9,8 @@
 #include "Toolsets/AgentFrameworkAnimationToolset.h"
 #include "Toolsets/AgentFrameworkGASToolset.h"
 #include "Toolsets/AgentFrameworkPIEToolset.h"
+#include "Toolsets/AgentFrameworkVideoCaptureToolset.h"
+#include "VideoCapture/AgentFrameworkVideoCaptureSession.h"
 
 #define LOCTEXT_NAMESPACE "FAgentFrameworkActionsModule"
 
@@ -22,8 +24,9 @@ void FAgentFrameworkActionsModule::StartupModule()
 		UToolsetRegistry::RegisterToolsetClass(UAgentFrameworkAnimationAuthoringToolset::StaticClass());
 		UToolsetRegistry::RegisterToolsetClass(UAgentFrameworkGASAuthoringToolset::StaticClass());
 		UToolsetRegistry::RegisterToolsetClass(UAgentFrameworkPIERuntimeToolset::StaticClass());
+		UToolsetRegistry::RegisterToolsetClass(UAgentFrameworkVideoCaptureToolset::StaticClass());
 
-		UE_LOG(LogAgentFramework, Log, TEXT("AgentFrameworkActions: Registered 6 UE 5.9 UToolsetDefinition classes with UToolsetRegistry."));
+		UE_LOG(LogAgentFramework, Log, TEXT("AgentFrameworkActions: Registered 7 UE 5.9 UToolsetDefinition classes with UToolsetRegistry."));
 	}
 	else
 	{
@@ -33,8 +36,11 @@ void FAgentFrameworkActionsModule::StartupModule()
 
 void FAgentFrameworkActionsModule::ShutdownModule()
 {
+	FAgentFrameworkVideoCaptureSession::Get().Shutdown();
+
 	if (UToolsetRegistry::IsAvailable())
 	{
+		UToolsetRegistry::UnregisterToolsetClass(UAgentFrameworkVideoCaptureToolset::StaticClass());
 		UToolsetRegistry::UnregisterToolsetClass(UAgentFrameworkPIERuntimeToolset::StaticClass());
 		UToolsetRegistry::UnregisterToolsetClass(UAgentFrameworkGASAuthoringToolset::StaticClass());
 		UToolsetRegistry::UnregisterToolsetClass(UAgentFrameworkAnimationAuthoringToolset::StaticClass());

@@ -1,5 +1,7 @@
 {
   "image_support": true,
+  "video_support": false,
+  "video_fallback": "contact_sheet",
   "disabled_tools": [],
   "tool_overrides": {}
 }

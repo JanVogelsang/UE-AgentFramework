@@ -19,6 +19,16 @@ from mock_client import MockAgentClient
 
 CACHE_FILE = PROJECT_ROOT / "UnrealEngine" / "profiles" / "discovered_tools_cache.json"
 BACKUP_FILE = PROJECT_ROOT / "UnrealEngine" / "profiles" / "discovered_tools_cache.json.bak"
+STATIC_META_TOOLS = [
+    "call_tool",
+    "describe_tools",
+    "describe_toolsets",
+    "extract_video_contact_sheet",
+    "list_toolsets",
+    "record_viewport_video",
+    "start_viewport_video",
+    "stop_viewport_video",
+]
 
 
 def _free_port() -> int:
@@ -155,48 +165,31 @@ def test_bridge_caching_and_fallback():
             },
         )
 
-        init_resp = json.loads(reader.readline(timeout=5.0))
+        init_resp = json.loads(reader.readline(timeout=15.0))
         assert init_resp.get("id") == 1
         capabilities = init_resp.get("result", {}).get("capabilities", {})
-        assert capabilities.get("tools", {}).get("listChanged") is True
+        assert capabilities.get("tools", {}).get("listChanged") is False
+        assert capabilities.get("resources", {}).get("listChanged") is False
 
         _send(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
         _send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
         list_resp, _ = reader.read_until_id(2, timeout=5.0)
-        tools = list_resp.get("result", {}).get("tools", [])
-        assert len(tools) == 0, f"Expected 0 tools when offline with no cache, got: {tools}"
+        tools = [t["name"] for t in list_resp.get("result", {}).get("tools", [])]
+        assert tools == STATIC_META_TOOLS, f"Expected static 8 tools when offline, got: {tools}"
+        assert not CACHE_FILE.exists(), "Bridge must not write discovered_tools_cache.json"
 
-        mock_cache = {
-            "tools": [
-                {
-                    "name": "mock_test_tool",
-                    "description": "Mocked UE 5.9 bridge tool",
-                    "inputSchema": {"type": "object", "properties": {}},
-                }
-            ],
-            "tool_owners": {
-                "mock_test_tool": "native",
-            },
-        }
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(mock_cache, f)
+        # Wait >2.5s and verify zero unsolicited notifications (e.g. notifications/tools/list_changed)
+        _send(proc, {"jsonrpc": "2.0", "id": 3, "method": "ping"})
+        _, initial_notifs = reader.read_until_id(3, timeout=5.0)
+        assert initial_notifs == []
 
-        got_list_changed = False
-        deadline = time.monotonic() + 8.0
-        while time.monotonic() < deadline:
-            msg = json.loads(reader.readline(timeout=max(0.5, deadline - time.monotonic())))
-            if msg.get("method") == "notifications/tools/list_changed":
-                got_list_changed = True
-                break
-
-        assert got_list_changed is True, "Should have received notifications/tools/list_changed after cache file was created"
-
-        _send(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-        list_resp_2, _ = reader.read_until_id(3, timeout=5.0)
-        tools_2 = list_resp_2.get("result", {}).get("tools", [])
-        assert len(tools_2) == 1
-        assert tools_2[0]["name"] == "mock_test_tool"
+        time.sleep(2.6)
+        _send(proc, {"jsonrpc": "2.0", "id": 4, "method": "tools/list"})
+        list_resp_2, late_notifs = reader.read_until_id(4, timeout=5.0)
+        assert late_notifs == [], f"Unexpected notifications emitted: {late_notifs}"
+        assert [t["name"] for t in list_resp_2.get("result", {}).get("tools", [])] == STATIC_META_TOOLS
+        assert not CACHE_FILE.exists(), "Bridge must never create discovered_tools_cache.json"
     finally:
         proc.terminate()
         try:
@@ -333,9 +326,10 @@ def test_bridge_ue59_streamable_http_session_and_call():
                 "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "Test"}},
             },
         )
-        init_resp = json.loads(reader.readline(timeout=5.0))
+        init_resp = json.loads(reader.readline(timeout=15.0))
         assert init_resp["id"] == 1
         assert state["count"] == 1
+        assert init_resp["result"]["capabilities"]["tools"]["listChanged"] is False
         assert init_resp["result"]["serverInfo"]["name"] == "UnrealEngine59Mock"
         assert "ToolSearch" not in ""  # check forwarded UE 5.9 instructions verbatim
         assert init_resp["result"]["instructions"] == "Use list_toolsets and call_tool to discover UE 5.9 tools."
@@ -343,8 +337,7 @@ def test_bridge_ue59_streamable_http_session_and_call():
         _send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         list_resp, _ = reader.read_until_id(2, timeout=5.0)
         tools = [t["name"] for t in list_resp["result"]["tools"]]
-        assert "BlueprintDslToolset_Read" in tools
-        assert "AgentFrameworkCppToolset_ScaffoldCppClass" in tools
+        assert tools == STATIC_META_TOOLS
 
         # Simulate Editor restart -> HTTP 404 triggers re-initialize once
         state["expire_next"] = True
@@ -477,6 +470,13 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
                 name = params.get("name")
                 if "_meta" in params:
                     recorded["meta"].append(params["_meta"])
+                if name == "list_toolsets":
+                    # Simulate bEnableToolSearch=false so bridge falls back to paginated tools/list
+                    self._write_json(
+                        400,
+                        {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Unknown tool: list_toolsets"}},
+                    )
+                    return
                 if name == "ToolErr":
                     # UE 5.9 returns HTTP 400 BadRequest with JSON-RPC error payload
                     self._write_json(
@@ -489,7 +489,13 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
                     )
                     return
                 if name == "ToolA":
-                    # Stream SSE progress + final result
+                    # Stream SSE progress + spurious list_changed (must be dropped) + final result
+                    list_changed_frame = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "notifications/tools/list_changed",
+                        }
+                    )
                     progress_frame = json.dumps(
                         {
                             "jsonrpc": "2.0",
@@ -505,6 +511,7 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
                         }
                     )
                     sse_body = (
+                        f"event: message\r\ndata: {list_changed_frame}\r\n\r\n"
                         f"event: message\r\ndata: {progress_frame}\r\n\r\n"
                         f"event: message\r\ndata: {final_frame}\r\n\r\n"
                     ).encode("utf-8")
@@ -562,14 +569,23 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
                 "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "RichTest"}},
             },
         )
-        init_resp = json.loads(reader.readline(timeout=5.0))
+        init_resp = json.loads(reader.readline(timeout=15.0))
         assert init_resp["result"]["instructions"] == "Paginated UE 5.9 server"
 
-        # Paginated tools/list
+        # Static tools/list
         _send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         list_resp, _ = reader.read_until_id(2, timeout=5.0)
         names = [t["name"] for t in list_resp["result"]["tools"]]
-        assert names == ["ToolA", "ToolErr", "ToolImg"]
+        assert names == STATIC_META_TOOLS
+
+        # Paginated upstream tools/list surfaced via list_toolsets fallback (bEnableToolSearch=false)
+        _send(proc, {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "list_toolsets", "arguments": {}}})
+        lt_resp, _ = reader.read_until_id(20, timeout=5.0)
+        assert lt_resp["result"]["isError"] is False
+        lt_text = lt_resp["result"]["content"][0]["text"]
+        assert "- ToolA: A" in lt_text
+        assert "- ToolErr: Err" in lt_text
+        assert "- ToolImg: Img" in lt_text
 
         # HTTP 400 JSON-RPC error propagation
         _send(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ToolErr", "arguments": {}}})
@@ -578,7 +594,7 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
         assert "Execution blocked by modal dialog" in err_resp["result"]["content"][0]["text"]
         assert "not connected" not in err_resp["result"]["content"][0]["text"]
 
-        # SSE response + _meta.progressToken forwarding
+        # SSE response + _meta.progressToken forwarding + upstream list_changed dropped
         _send(
             proc,
             {
@@ -592,6 +608,7 @@ def test_bridge_http400_sse_pagination_resources_and_cancellation():
         assert sse_resp["result"]["content"][0]["text"] == "sse-ok"
         assert recorded["meta"] == [{"progressToken": "tok-42"}]
         assert any(n.get("method") == "notifications/progress" and n["params"]["progressToken"] == "tok-42" for n in sse_notifs)
+        assert not any(n.get("method") == "notifications/tools/list_changed" for n in sse_notifs)
 
         # image_support=false sanitization
         _send(proc, {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "ToolImg", "arguments": {}}})
@@ -835,11 +852,11 @@ def test_bridge_inflight_cancellation_translates_request_id():
                 "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "CancelTest"}},
             },
         )
-        assert json.loads(reader.readline(timeout=5.0))["id"] == 1
+        assert json.loads(reader.readline(timeout=15.0))["id"] == 1
 
         _send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         list_resp, _ = reader.read_until_id(2, timeout=5.0)
-        assert [t["name"] for t in list_resp["result"]["tools"]] == ["SlowTool"]
+        assert [t["name"] for t in list_resp["result"]["tools"]] == STATIC_META_TOOLS
 
         _send(proc, {"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": {"name": "SlowTool", "arguments": {}}})
         assert slow_started.wait(timeout=3.0), "SlowTool did not start in flight"

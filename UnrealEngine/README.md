@@ -9,7 +9,7 @@ This is the AI assistant plugin component of **UE-AgentFramework** for **Unreal 
 ## Architecture
 
 This plugin encompasses two MCP servers configured automatically by `install.ps1`:
-1. **Python MCP Bridge (`bridge/main.py` -> `unrealengine`)**: A lightweight stdio MCP proxy (`UE59StreamableHttpClient`) that translates standard input/output (`stdin`/`stdout`) JSON-RPC messages from MCP clients to **Unreal Engine 5.9's built-in `ModelContextProtocol` Streamable HTTP server** (`http://127.0.0.1:8000/mcp`, spec `2025-11-25`). When `bEnableToolSearch = true` (UE 5.9 default), the upstream server exposes `list_toolsets`, `describe_toolsets`, `describe_tools`, and `call_tool` covering UE 5.9's native toolsets plus the 6 custom `AgentFrameworkActions.*` toolsets. Launched as `python -X utf8 -u -m bridge.main` with `PYTHONPATH` pointing at the installed plugin directory.
+1. **Python MCP Bridge (`bridge/main.py` -> `unrealengine`)**: A lightweight stdio MCP proxy (`UE59StreamableHttpClient`) that translates standard input/output (`stdin`/`stdout`) JSON-RPC messages from MCP clients to **Unreal Engine 5.9's built-in `ModelContextProtocol` Streamable HTTP server** (`http://127.0.0.1:8000/mcp`, spec `2025-11-25`). To keep LLM prompt caches strictly invariant, the bridge always exposes the static 8-tool surface (4 meta-tools: `call_tool`, `describe_tools`, `describe_toolsets`, `list_toolsets`; plus 4 bridge-owned video capture tools: `extract_video_contact_sheet`, `record_viewport_video`, `start_viewport_video`, `stop_viewport_video`) whether UE is online or offline, disables `listChanged` notifications, and surfaces direct top-level MCP tools alongside UE 5.9's native toolsets and the 7 custom `AgentFrameworkActions.*` toolsets. Launched as `python -X utf8 -u -m bridge.main` with `PYTHONPATH` pointing at the installed plugin directory.
 2. **External Python Server (`ExternalServer/src/main.py` -> `cpp-ast-rag`)**: A standalone stdio MCP server using `libclang` (auto-discovering Clang/LLVM or installing `libclang`) to index project C++ ASTs into a SQLite database (`ast_cache.db`), inspect macro expansions, render multi-file call graphs, regenerate `compile_commands.json`, and search UE 5.9 engine API documentation via optional ChromaDB RAG.
 
 ### LLM Profile System
@@ -23,13 +23,14 @@ The bridge supports a **profile-based configuration** that adapts image content 
 
 #### Available Profiles
 
-| Profile | Image Support | Tool Overrides | Use Case |
-|---|---|---|---|
-| `default` | No | None | Safe fallback for unknown clients |
-| `antigravity` | Yes | None | Auto-detected when using Antigravity |
-| `deepseek-v4` | No | None | DeepSeek V4 via Kilo Code |
-| `kimi-k2` | No | None | Kimi K2.6 via Kilo Code |
-| `claude` | Yes | None | Claude via Kilo Code or Claude Code |
+| Profile | Image Support | Video Support | Video Fallback | Tool Overrides | Use Case |
+|---|---|---|---|---|---|
+| `default` | No | No | `metadata_only` | None | Safe fallback for unknown clients |
+| `antigravity` | Yes | Yes | `contact_sheet` | None | Auto-detected when using Antigravity |
+| `gemini` | Yes | Yes | `contact_sheet` | None | Gemini video-capable models |
+| `claude` | Yes | No | `contact_sheet` | None | Claude via Kilo Code or Claude Code |
+| `deepseek-v4` | No | No | `metadata_only` | None | DeepSeek V4 via Kilo Code |
+| `kimi-k2` | No | No | `metadata_only` | None | Kimi K2.6 via Kilo Code |
 
 #### Profile Structure
 
@@ -38,6 +39,8 @@ Each profile JSON file supports the following fields:
 ```json
 {
   "image_support": true,
+  "video_support": true,
+  "video_fallback": "contact_sheet",
   "disabled_tools": ["tool_name_to_hide"],
   "tool_overrides": {
     "tool_name": {
@@ -50,8 +53,10 @@ Each profile JSON file supports the following fields:
 ```
 
 - **`image_support`**: When `true`, MCP `image` content items returned by UE 5.9 tools (such as `SceneCaptureToolset` captures or visual inspection tools) are passed through cleanly. When `false`, image blocks are omitted or summarized as text so text-only models do not error.
-- **`disabled_tools`**: Array of tool names to omit from `tools/list`.
-- **`tool_overrides`**: Per-tool overrides for `description` and `inputSchema` (applies to flattened tools when `bEnableToolSearch = false`, or meta-tools).
+- **`video_support`**: When `true`, video capture tools emit an MCP `resource_link` (`mimeType: "video/mp4"`) pointing to the on-disk capture under `<Project>/Saved/AgentCaptures/<session_id>/` (never base64-inlined over stdio). When `false`, video `resource_link` blocks are omitted or replaced with text notices.
+- **`video_fallback`**: Output fallback used when `format: "auto"` and `video_support` is `false` (`"contact_sheet"`, `"keyframes"`, or `"metadata_only"`). Callers can always override per call via the explicit `format` argument.
+- **`disabled_tools`**: Array of tool names to omit from `tools/list` and reject on invocation (including direct calls and `call_tool` targets using bare or `Toolset.Tool` names).
+- **`tool_overrides`**: Per-tool overrides for `description` and `inputSchema` applied deterministically to the static meta-tools at startup.
 - **`ue_native_mcp_port`**: Optional port override for UE 5.9's `/mcp` Streamable HTTP endpoint (overridden by `UE_MCP_URL`, `UE_MCP_PORT`, or `BRIDGE_HTTP_PORT`).
 
 #### Creating Custom Profiles
@@ -203,9 +208,14 @@ Because `bridge/main.py` is imported once per MCP server process, changes to it 
 
 ### Client / Bridge ↔ UE 5.9 Native MCP Server
 - **Upstream Transport**: `bridge/main.py` (`UE59StreamableHttpClient`) bridges MCP JSON-RPC 2.0 over stdio to UE 5.9's built-in `ModelContextProtocol` Streamable HTTP endpoint at `http://127.0.0.1:8000/mcp` (MCP protocol `2025-11-25`).
-- **Endpoint Configuration**: Override via `UE_MCP_URL` (full URL), `UE_MCP_PORT` / `BRIDGE_HTTP_PORT`, or `ue_native_mcp_port` inside the active profile JSON. Optional `BRIDGE_POLL_INTERVAL` controls online/offline tool-list polling cadence (default `2.0`s, backing off up to `30.0`s while offline).
-- **Session & Streaming**: Negotiates `MCP-Session-Id` on `initialize`, preserves SSE `text/event-stream` notifications (`_meta` / progress) and `nextCursor` pagination, translates `notifications/cancelled` to upstream `requestId`, and sends `DELETE /mcp` on bridge shutdown.
-- **Tool Discovery (`bEnableToolSearch = true`)**: Exposes `list_toolsets`, `describe_toolsets`, `describe_tools`, and `call_tool` dispatching module-qualified `<Module>.<Toolset>` names across UE 5.9's native toolsets and the 6 custom `AgentFrameworkActions.*` toolsets. *(For UE 5.7/5.8 port `18777` / `/api/execute_tool` docs, check out git tag `v1.1.0-ue5.8`.)*
+- **Endpoint Configuration**: Override via `UE_MCP_URL` (full URL), `UE_MCP_PORT` / `BRIDGE_HTTP_PORT`, or `ue_native_mcp_port` inside the active profile JSON.
+- **Prompt-Cache-Friendly Static Surface**: Always serves the exact 8 sorted static tools (`call_tool`, `describe_tools`, `describe_toolsets`, `extract_video_contact_sheet`, `list_toolsets`, `record_viewport_video`, `start_viewport_video`, `stop_viewport_video`) from turn 1 regardless of whether UE 5.9 is online, offline, or restarts mid-session. Advertises `capabilities.tools.listChanged = false` and `capabilities.resources.listChanged = false`, performs no background tool-list polling or disk caching, and drops upstream `notifications/tools/list_changed` and `notifications/resources/list_changed` notifications while continuing to forward `notifications/progress` and all other notifications.
+- **Multimodal Video Capture Tools (`bridge/video_capture.py` + `AgentFrameworkActions.AgentFrameworkVideoCaptureToolset`)**:
+  - Bridge tools: `record_viewport_video` (one-shot), `start_viewport_video` / `stop_viewport_video` (episodic self-play session), and `extract_video_contact_sheet` (timestamped JPEG grid from any `.mp4`). Supports `backend: "auto" | "agentframework" | "canvas_stream"` and `format: "auto" | "mp4" | "contact_sheet" | "keyframes" | "mp4_and_contact_sheet"`.
+  - C++ toolset (`AgentFrameworkActions.AgentFrameworkVideoCaptureToolset`): `StartVideoCapture`, `StopVideoCapture`, `GetVideoCaptureStatus`, and async `CaptureViewportClip` (with UI overlay, opt-in `ISubmixBufferListener` WAV audio, C++ contact sheet, optional `ffmpeg` MP4 encoding, and 20-session retention pruning under `Saved/AgentCaptures/`). When `ffmpeg` is absent or running `canvas_stream`, the bridge encodes via UE 5.9's `MediaJobStart` / `MediaJobStatus` pipeline.
+- **Session & Streaming**: Negotiates `MCP-Session-Id` on `initialize`, preserves SSE `text/event-stream` progress notifications (`_meta` / `notifications/progress`) with unlimited read timeout (`httpx.Timeout(30.0, read=None)`) and `nextCursor` pagination, translates `notifications/cancelled` to upstream `requestId`, and sends `DELETE /mcp` on bridge shutdown.
+- **Tool Discovery & Fallbacks**: Enriches `list_toolsets` responses with direct top-level UE 5.9 MCP tools registered via `IModelContextProtocolModule::AddTool()` (excluding meta-tools and profile `disabled_tools`), so they can be inspected with `describe_tools` and invoked via `call_tool` with `toolset_name` omitted. When UE 5.9 runs with `bEnableToolSearch = false`, the bridge falls back cleanly using upstream `tools/list` and direct `tools/call` dispatch. *(For UE 5.7/5.8 port `18777` / `/api/execute_tool` docs, check out git tag `v1.1.0-ue5.8`.)*
+- **Antigravity Eager Tool Defaults (`mcp_config.json`)**: Because the tool surface is invariant from turn 1, `install.ps1` marks `call_tool`, `list_toolsets`, and `describe_tools` (under `unrealengine`) and `query_cpp_ast` (under `cpp-ast-rag`) with `"eager": true` in Antigravity's `mcp_config.json`, while keeping `describe_toolsets` and the remaining 6 `cpp-ast-rag` tools lazy. Other client configs (`.mcp.json`, `kilo.jsonc`, `.codex/config.toml`) do not include Antigravity's `"tools"` block.
 
 ### Client ↔ External Python Server (`cpp-ast-rag`)
 - **Protocol**: Standard MCP (JSON-RPC 2.0 over stdio via `python -u -m ExternalServer.src.main`).
